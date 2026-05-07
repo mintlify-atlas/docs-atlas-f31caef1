@@ -1,0 +1,160 @@
+---
+title: "ESP8266 MQTT sensor: wiring and firmware flashing guide"
+description: "Wire a NodeMCU ESP8266 with DHT11 and MPU6050 and flash the firmware to publish temperature, humidity, and vibration telemetry to ECE-BOT over MQTT."
+---
+
+The ESP8266 IoT sensor node reads temperature and humidity from a DHT11 sensor and computes vibration from an MPU6050 accelerometer, then publishes all three values to ECE-BOT every two seconds via an encrypted MQTT connection. This page covers hardware wiring, vibration calculation, required libraries, and the steps to flash the firmware.
+
+## Hardware required
+
+| Component | Purpose |
+|---|---|
+| NodeMCU ESP8266 | Microcontroller with built-in Wi-Fi |
+| DHT11 | Temperature and humidity sensor |
+| MPU6050 | 3-axis accelerometer used to derive vibration |
+| 10 kΩ resistor | Pull-up for bare 4-pin DHT11 (module variant already includes it) |
+| Jumper wires | Connections |
+
+## Wiring connections
+
+All three components share the ESP8266's 3.3 V rail and a common ground.
+
+### DHT11
+
+| DHT11 pin | NodeMCU pin |
+|---|---|
+| VCC | 3V3 |
+| GND | GND |
+| DATA | D4 (GPIO2) |
+
+<Note>
+If you have the bare 4-pin DHT11 (not the ready-made module), place a 10 kΩ pull-up resistor between DATA and 3V3. Module variants already include this resistor on the breakout board.
+</Note>
+
+### MPU6050
+
+| MPU6050 pin | NodeMCU pin |
+|---|---|
+| VCC | 3V3 |
+| GND | GND |
+| SDA | D2 (GPIO4) |
+| SCL | D1 (GPIO5) |
+| AD0 | GND |
+| INT | Not connected (not required for this version) |
+
+<Warning>
+Keep all grounds common. The ESP8266, DHT11, and MPU6050 must all share the same GND net. Many MPU6050 breakout boards are safe at 3.3 V — do not assume 5 V unless your module's documentation explicitly states it. If the MPU6050 does not show up on an I2C scan, recheck SDA/SCL routing and power.
+</Warning>
+
+## How vibration is calculated
+
+The firmware computes vibration entirely on the ESP8266 before publishing. The server receives only the final scalar value, not raw accelerometer axes.
+
+The algorithm in `readVibrationRms()`:
+
+1. Collect **50 accelerometer samples** from the MPU6050 with a 20 ms delay between each.
+2. Convert each raw acceleration reading to **g** (divide by 9.80665 m/s²).
+3. Compute the **vector magnitude** for each sample: `√(x² + y² + z²)`.
+4. Calculate the **mean magnitude** across all 50 samples.
+5. Compute the **RMS of deviations** from that mean: `√(Σ(magnitude − mean)² / N)`.
+6. Publish the resulting `vibration` value to MQTT.
+
+A machine at rest produces a value near `0`. Increasing mechanical activity raises the value proportionally.
+
+## MQTT payload format
+
+Each publish sends a JSON object to the topic `factory/machine/<machine_id>/telemetry`:
+
+```json
+{
+  "machine_id": "cnc",
+  "temperature": 29.40,
+  "humidity": 61.00,
+  "vibration": 0.0314,
+  "timestamp": "1970-01-01T00:00:12Z"
+}
+```
+
+<Note>
+The `timestamp` field is currently uptime-based, not real UTC. The ESP8266 has no real-time clock and starts counting from the Unix epoch on each boot. For production use, add NTP sync so the timestamp reflects actual wall-clock time.
+</Note>
+
+## Arduino libraries required
+
+Install all four libraries through the Arduino IDE Library Manager (Sketch → Include Library → Manage Libraries):
+
+| Library | Purpose |
+|---|---|
+| `PubSubClient` | MQTT client for the ESP8266 |
+| `DHT sensor library` | Reads temperature and humidity from DHT11 |
+| `Adafruit MPU6050` | Reads accelerometer data from MPU6050 |
+| `Adafruit Unified Sensor` | Dependency for the Adafruit MPU6050 library |
+
+## Setup and flash
+
+<Steps>
+  <Step title="Install Arduino IDE">
+    Download and install [Arduino IDE 2](https://www.arduino.cc/en/software). Version 2 is recommended for its improved library manager and board package support.
+  </Step>
+
+  <Step title="Add ESP8266 board support">
+    Open **File → Preferences** and paste the following URL into the **Additional boards manager URLs** field:
+
+    ```text
+    https://arduino.esp8266.com/stable/package_esp8266com_index.json
+    ```
+
+    Then open **Tools → Board → Boards Manager**, search for `esp8266`, and install the **ESP8266 by ESP8266 Community** package.
+  </Step>
+
+  <Step title="Install required libraries">
+    Open **Sketch → Include Library → Manage Libraries** and install:
+
+    - `PubSubClient`
+    - `DHT sensor library` (by Adafruit)
+    - `Adafruit MPU6050`
+    - `Adafruit Unified Sensor`
+  </Step>
+
+  <Step title="Configure Wi-Fi and MQTT credentials">
+    Open `esp8266_mqtt_sensor.ino` and edit the credential constants near the top of the file:
+
+    ```cpp
+    // Wi-Fi
+    const char* WIFI_SSID     = "your-wifi-ssid";
+    const char* WIFI_PASSWORD = "your-wifi-password";
+
+    // MQTT broker
+    const char* MQTT_HOST     = "your-broker.example.com";
+    const int   MQTT_PORT     = 8883;
+    const char* MQTT_USERNAME = "your-username";
+    const char* MQTT_PASSWORD = "your-password";
+
+    // Machine identity
+    const char* MQTT_TOPIC  = "factory/machine/cnc/telemetry";
+    const char* MACHINE_ID  = "cnc";
+    ```
+
+    `MACHINE_ID` must match the machine ID configured in ECE-BOT. `MQTT_TOPIC` must follow the pattern `factory/machine/<machine_id>/telemetry`.
+  </Step>
+
+  <Step title="Select the board and port">
+    Connect the NodeMCU to your computer via USB. In Arduino IDE, go to **Tools → Board** and select **NodeMCU 1.0 (ESP-12E Module)**. Then go to **Tools → Port** and select the serial port for your device.
+  </Step>
+
+  <Step title="Upload the sketch">
+    Click **Upload** (or press `Ctrl+U`). The IDE compiles the sketch and flashes it to the NodeMCU. Open the **Serial Monitor** at 115200 baud to verify Wi-Fi and MQTT connection messages appear.
+
+    ```text
+    ....
+    Wi-Fi connected.
+    MQTT connected.
+    ```
+
+    After connecting, the node publishes telemetry every 2 seconds.
+  </Step>
+</Steps>
+
+<Tip>
+If `MQTT connect failed` appears in the Serial Monitor with state `-2`, the broker hostname is unreachable. Confirm your Wi-Fi credentials are correct and the broker URL is reachable from the device's network. The sketch calls `wifiClientSecure.setInsecure()` to skip TLS certificate verification, which is suitable for development — add certificate pinning for production deployments.
+</Tip>

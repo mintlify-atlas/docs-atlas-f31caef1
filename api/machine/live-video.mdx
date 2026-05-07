@@ -1,0 +1,183 @@
+---
+title: "GET /api/machine-live — live video stream endpoints"
+description: "Retrieve and update the live camera stream URL for any registered machine. Supports operator dashboard views and automated Raspberry Pi tunnel URL registration."
+---
+
+These two endpoints manage the live video stream URL for each machine. Operators and admins can retrieve the current stream URL to embed in the dashboard. Raspberry Pi boot scripts use the update endpoint to publish the active tunnel URL whenever the device restarts.
+
+<Note>
+  The GET endpoint uses Bearer token authentication (operator or admin role). The POST endpoint uses a separate shared secret passed via the `X-Live-Update-Token` header, intended for machine-side automation rather than user sessions.
+</Note>
+
+---
+
+## GET /api/machine-live/{machine_id}
+
+Returns the configured live stream URL for a machine. When a URL has been saved to the database, it takes priority over any static URL set via environment variable.
+
+### Path parameters
+
+<ParamField path="machine_id" type="string" required>
+  The machine identifier (e.g., `cnc`, `plc`, `melfa`). Normalized to lowercase.
+</ParamField>
+
+### Headers
+
+<ParamField header="Authorization" type="string" required>
+  Bearer token for an operator or admin account. Example: `Bearer <token>`.
+</ParamField>
+
+### Response
+
+<ResponseField name="machine_id" type="string" required>
+  Normalized machine identifier.
+</ResponseField>
+
+<ResponseField name="machine_name" type="string" required>
+  Human-readable display name (e.g., `"CNC"`).
+</ResponseField>
+
+<ResponseField name="is_configured" type="boolean" required>
+  `true` when a stream URL is available. `false` when no URL has been set in the database or environment.
+</ResponseField>
+
+<ResponseField name="stream_url" type="string">
+  The active stream URL, or `null` when `is_configured` is `false`.
+</ResponseField>
+
+<CodeGroup>
+
+```bash curl
+curl --request GET \
+  --url https://your-host/api/machine-live/cnc \
+  --header "Authorization: Bearer <token>"
+```
+
+</CodeGroup>
+
+```json 200 — stream configured
+{
+  "machine_id": "cnc",
+  "machine_name": "CNC",
+  "is_configured": true,
+  "stream_url": "https://abc123.trycloudflare.com/stream"
+}
+```
+
+```json 200 — not configured
+{
+  "machine_id": "cnc",
+  "machine_name": "CNC",
+  "is_configured": false,
+  "stream_url": null
+}
+```
+
+```json 404
+{
+  "error": "Unknown machine selected."
+}
+```
+
+---
+
+## POST /api/machine-live/{machine_id}/url
+
+Updates the live stream URL for a machine. This endpoint is called by the Raspberry Pi boot script after establishing a Cloudflare tunnel, registering the new public URL so the dashboard reflects the active stream.
+
+### Path parameters
+
+<ParamField path="machine_id" type="string" required>
+  The machine identifier (e.g., `cnc`, `plc`, `melfa`).
+</ParamField>
+
+### Headers
+
+<ParamField header="X-Live-Update-Token" type="string" required>
+  Shared secret token. Must match the `MACHINE_LIVE_UPDATE_TOKEN` environment variable configured on the server. This is a machine-to-server token and is separate from user Bearer tokens.
+</ParamField>
+
+### Body
+
+<ParamField body="stream_url" type="string" required>
+  The new stream URL to register. Must be a valid `http` or `https` URL.
+</ParamField>
+
+<ParamField body="source" type="string" default="raspberry_pi">
+  Optional label identifying the source of the update (e.g., `"raspberry_pi"`).
+</ParamField>
+
+### Response
+
+<ResponseField name="message" type="string" required>
+  Confirmation message: `"Live stream URL updated successfully."`
+</ResponseField>
+
+<ResponseField name="machine_id" type="string" required>
+  Normalized machine identifier.
+</ResponseField>
+
+<ResponseField name="machine_name" type="string" required>
+  Human-readable display name.
+</ResponseField>
+
+<ResponseField name="stream" type="object" required>
+  The saved stream record as persisted in the database.
+  <Expandable title="properties">
+    <ResponseField name="stream_url" type="string">
+      The stored stream URL.
+    </ResponseField>
+    <ResponseField name="source" type="string">
+      Source label as provided in the request body.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<Warning>
+  If `MACHINE_LIVE_UPDATE_TOKEN` is not set on the server, all requests to this endpoint return `503`. Configure the environment variable before deploying the Raspberry Pi script.
+</Warning>
+
+<CodeGroup>
+
+```bash curl
+curl --request POST \
+  --url https://your-host/api/machine-live/cnc/url \
+  --header "Content-Type: application/json" \
+  --header "X-Live-Update-Token: <update-token>" \
+  --data '{
+    "stream_url": "https://abc123.trycloudflare.com/stream",
+    "source": "raspberry_pi"
+  }'
+```
+
+</CodeGroup>
+
+```json 200
+{
+  "message": "Live stream URL updated successfully.",
+  "machine_id": "cnc",
+  "machine_name": "CNC",
+  "stream": {
+    "stream_url": "https://abc123.trycloudflare.com/stream",
+    "source": "raspberry_pi"
+  }
+}
+```
+
+```json 401
+{
+  "error": "Invalid live stream update token."
+}
+```
+
+```json 400
+{
+  "error": "A valid http or https stream_url is required."
+}
+```
+
+```json 503
+{
+  "error": "Live stream update token is not configured."
+}
+```

@@ -1,0 +1,124 @@
+---
+title: "POST /auth/login — authenticate and get a JWT token"
+description: "Exchange a registered email and password for a signed JWT token used to authenticate all subsequent requests to protected ECE-BOT API endpoints."
+---
+
+Logging in verifies the user's credentials and returns a signed JWT token. Pass this token in the `Authorization` header on every subsequent request that requires authentication. The token encodes the user's ID, email, and role, and is valid for 24 hours.
+
+## POST /auth/login
+
+### Request body
+
+<ParamField body="email" type="string" required>
+  The registered email address.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  The account password set during signup.
+</ParamField>
+
+### Responses
+
+<ResponseField name="message" type="string">
+  Confirmation that login succeeded.
+
+  Example: `"Login successful."`
+</ResponseField>
+
+<ResponseField name="token" type="string">
+  A signed JWT to include in the `Authorization` header of subsequent requests. Valid for 24 hours.
+</ResponseField>
+
+<ResponseField name="user" type="object">
+  The authenticated user's profile.
+
+  <Expandable title="user properties">
+    <ResponseField name="id" type="integer">
+      Unique numeric user identifier.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Display name.
+    </ResponseField>
+    <ResponseField name="email" type="string">
+      The user's email address.
+    </ResponseField>
+    <ResponseField name="role" type="string">
+      Account role: `admin`, `operator`, or `user`.
+    </ResponseField>
+    <ResponseField name="is_active" type="boolean">
+      Whether the account is active.
+    </ResponseField>
+    <ResponseField name="email_verified" type="boolean">
+      Whether the email has been verified via OTP.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Error responses
+
+| Status | Error message | Cause |
+|--------|---------------|-------|
+| 400 | `"Email and password are required."` | One or both fields are missing from the request body. |
+| 401 | `"Invalid email or password."` | No account found for this email, or the password is incorrect. |
+| 403 | `"Complete your invited operator signup first."` | The operator account exists but has not completed OTP signup yet. |
+| 403 | `"Your account is deactivated. Please contact the admin."` | An admin has deactivated this account. |
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl -X POST https://your-app.onrender.com/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email": "admin@example.com", "password": "yourpassword"}'
+```
+
+```json Response
+{
+  "message": "Login successful.",
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "user": {
+    "id": 1,
+    "name": "Admin User",
+    "email": "admin@example.com",
+    "role": "admin",
+    "is_active": true,
+    "email_verified": true
+  }
+}
+```
+
+</CodeGroup>
+
+---
+
+## Using the JWT token
+
+All protected endpoints require the token in the `Authorization` request header using the `Bearer` scheme.
+
+```
+Authorization: Bearer <token>
+```
+
+The JWT payload contains three claims used by the server to authorize requests:
+
+| Claim | Description |
+|-------|-------------|
+| `user_id` | The user's unique identifier. |
+| `email` | The user's email address. |
+| `role` | The user's role (`admin`, `operator`, or `user`). |
+
+### Example — calling a protected endpoint
+
+```bash cURL
+curl -X GET https://your-app.onrender.com/api/some-protected-endpoint \
+  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+<Warning>
+  Tokens expire after 24 hours. When a protected endpoint returns a 401, the client should prompt the user to log in again and obtain a fresh token.
+</Warning>
+
+<Note>
+  Operators who have not completed the signup OTP flow will receive a 403 response even if their password is correct. Direct them to complete registration at `/auth/signup` first.
+</Note>

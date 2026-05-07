@@ -1,0 +1,45 @@
+---
+title: "ECE-BOT: AI chatbot for industrial hardware support"
+description: "ECE-BOT is a hybrid chatbot and machine monitoring platform for MELFA, PLC, and CNC hardware. Get AI-powered answers and real-time telemetry in one web app."
+---
+
+ECE-BOT is a web-based platform that puts AI-powered hardware support and real-time machine monitoring in one place. Operators and technicians can chat with hardware-specific assistants for MELFA robots, PLC controllers, and CNC machines, while admins monitor live telemetry and video feeds directly from the dashboard.
+
+<CardGroup cols={2}>
+  <Card title="Quick start" icon="rocket" href="/quickstart">
+    Create your account and send your first message to a hardware assistant in minutes.
+  </Card>
+  <Card title="Deploy ECE-BOT" icon="server" href="/deployment">
+    Run ECE-BOT locally or deploy to production with Docker and Gunicorn.
+  </Card>
+  <Card title="Hardware chatbots" icon="robot" href="/features/chatbot">
+    Learn how the TF-IDF intent model and Gemini fallback work together to answer hardware questions.
+  </Card>
+  <Card title="Machine monitoring" icon="chart-line" href="/features/machine-monitoring">
+    View live telemetry, trend charts, and machine status from the operator dashboard.
+  </Card>
+  <Card title="IoT sensor setup" icon="microchip" href="/iot/esp8266-sensor">
+    Wire and flash the ESP8266 sensor to publish temperature, humidity, and vibration over MQTT.
+  </Card>
+  <Card title="API reference" icon="code" href="/api/auth/signup">
+    Explore every REST endpoint with request parameters, response fields, and curl examples.
+  </Card>
+</CardGroup>
+
+## How ECE-BOT works
+
+ECE-BOT combines a local machine-learning intent model with a Gemini LLM fallback to answer hardware questions accurately and fast. When a user sends a message, the system first checks if the intent can be matched with high confidence using a trained TF-IDF + Random Forest classifier. If confidence is above 0.75, a predefined answer is returned immediately. For questions outside the training data, Gemini generates a contextual response.
+
+Alongside the chatbot, an MQTT worker continuously ingests sensor telemetry from connected machines and stores readings in PostgreSQL. Admins and operators can view live dashboards with temperature, humidity, and vibration trends, and stream live video from Raspberry Pi cameras through Cloudflare Tunnel.
+
+<CardGroup cols={3}>
+  <Card title="User roles" icon="users" href="/features/user-roles">
+    Admin, operator, and user roles with different access levels.
+  </Card>
+  <Card title="Live video" icon="video" href="/features/live-video">
+    Raspberry Pi camera stream via Cloudflare Tunnel.
+  </Card>
+  <Card title="Add hardware bots" icon="plus" href="/configuration/hardware-bots">
+    Extend ECE-BOT with new machine assistants using JSON data files.
+  </Card>
+</CardGroup>

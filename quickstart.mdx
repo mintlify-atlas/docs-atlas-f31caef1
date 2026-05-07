@@ -1,81 +1,135 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
-icon: 'rocket'
+title: "Get started with ECE-BOT: signup and first message"
+description: "Create an ECE-BOT account with OTP email verification, select a hardware assistant, and send your first AI-powered chat message in under five minutes."
 ---
 
-## Get started in three steps
+ECE-BOT is available as a hosted web app at [https://ece-bot-zd84.onrender.com](https://ece-bot-zd84.onrender.com). This guide walks you through creating an account, selecting a hardware assistant, and sending your first message. If you want to run ECE-BOT on your own infrastructure instead, see [Deploy ECE-BOT](/deployment).
 
-Get your documentation site running locally and make your first customization.
+<Steps>
+  <Step title="Sign up for an account">
+    Open [https://ece-bot-zd84.onrender.com](https://ece-bot-zd84.onrender.com) in your browser and click **Sign up**.
 
-### Step 1: Set up your local environment
+    Enter your name, email address, and a password. Click **Send OTP** to receive a one-time passcode at your email address (sent via Brevo). Paste the OTP into the verification field and click **Verify**.
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+    Once verified, your account is created and you are redirected to the login page.
 
-### Step 2: Deploy your changes
+    <Note>
+      The very first user to complete signup is automatically assigned the **admin** role. All subsequent users are assigned the **user** role. Admins can later promote accounts to **operator** from the admin dashboard.
+    </Note>
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+    **Underlying API flow** (for reference):
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+    ```bash
+    # Step 1 — request a one-time passcode
+    POST /auth/request-signup-otp
+    Content-Type: application/json
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+    { "email": "you@example.com" }
+    ```
 
-### Step 3: Go live
+    ```bash
+    # Step 2 — verify the OTP
+    POST /auth/verify-signup-otp
+    Content-Type: application/json
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+    { "email": "you@example.com", "otp": "123456" }
+    ```
+
+    ```bash
+    # Step 3 — complete registration
+    POST /auth/signup
+    Content-Type: application/json
+
+    {
+      "name": "Your Name",
+      "email": "you@example.com",
+      "password": "your-password",
+      "otp": "123456"
+    }
+    ```
+  </Step>
+
+  <Step title="Log in">
+    On the login page, enter your email and password and click **Log in**. ECE-BOT authenticates you and stores a JWT token in your session, which authorises all subsequent requests.
+
+    ```bash
+    # API reference
+    POST /auth/login
+    Content-Type: application/json
+
+    { "email": "you@example.com", "password": "your-password" }
+    ```
+
+    A successful login returns a `token` field in the response body. The web app handles this automatically.
+  </Step>
+
+  <Step title="Select a hardware assistant">
+    After logging in you land on the **Chat** page. The sidebar lists the available hardware assistants. Click the one that matches the machine you need support for:
+
+    | Assistant | Hardware type |
+    |-----------|--------------|
+    | **MELFA** | Mitsubishi MELFA industrial robots |
+    | **PLC** | Programmable logic controllers |
+    | **CNC** | CNC machining centres |
+
+    Selecting an assistant sets the context for your conversation. You can switch assistants at any time by clicking a different one in the sidebar.
+
+    <Tip>
+      Not sure which assistant to pick? Start with the one closest to the machine model printed on your hardware's nameplate.
+    </Tip>
+
+    ```bash
+    # API reference — set the active hardware bot
+    POST /select-bot
+    Authorization: Bearer <token>
+    Content-Type: application/json
+
+    { "hardware_id": "melfa" }
+    ```
+
+    Valid `hardware_id` values are `melfa`, `plc`, and `cnc`. To retrieve the full list programmatically:
+
+    ```bash
+    GET /hardware-list
+    Authorization: Bearer <token>
+    ```
+  </Step>
+
+  <Step title="Send your first message">
+    Type a question into the message field at the bottom of the chat window and press **Enter** or click **Send**. ECE-BOT processes your message using a TF-IDF intent classifier and, when confidence is below 0.75, falls back to a Gemini LLM response.
+
+    Example questions to try:
+
+    - "What does alarm code 10 mean on the MELFA RV-4FL?"
+    - "How do I reset a PLC output latch?"
+    - "What coolant pressure should I use for rough milling?"
+
+    ```bash
+    # API reference
+    POST /chat
+    Authorization: Bearer <token>
+    Content-Type: application/json
+
+    { "message": "What does alarm code 10 mean?", "session_id": null }
+    ```
+
+    Pass `session_id: null` to start a new conversation. The response includes a `session_id` you can pass in subsequent requests to continue the same thread. The web app manages session continuity automatically.
+  </Step>
+</Steps>
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
-
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Deploy ECE-BOT" icon="server" href="/deployment">
+    Run ECE-BOT on your own server with Docker or Python.
+  </Card>
+  <Card title="Hardware chatbots" icon="robot" href="/features/chatbot">
+    Learn how the intent model and Gemini fallback work together.
+  </Card>
+  <Card title="Machine monitoring" icon="chart-line" href="/features/machine-monitoring">
+    View live telemetry and trend charts from the dashboard.
+  </Card>
+  <Card title="API reference" icon="code" href="/api/auth/signup">
+    Explore every endpoint with request parameters and examples.
+  </Card>
 </CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>

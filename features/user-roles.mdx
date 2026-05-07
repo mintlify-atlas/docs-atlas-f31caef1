@@ -1,0 +1,66 @@
+---
+title: "ECE-BOT user roles: admin, operator, and user access"
+description: "ECE-BOT has three roles — admin, operator, and user — each with different access to chat, machine stats, live video, and operator management features."
+---
+
+ECE-BOT uses a three-tier role system to control access to features. Every account is assigned exactly one role at signup, and only admins can change roles after the fact. The role is embedded in the JWT token and checked on every protected API request.
+
+## Roles at a glance
+
+| Feature | User | Operator | Admin |
+|---------|:----:|:--------:|:-----:|
+| Chat with hardware assistants | Yes | Yes | Yes |
+| View machine telemetry and dashboard | No | Yes | Yes |
+| View live video feeds | No | Yes | Yes |
+| Invite operators by email | No | No | Yes |
+| Remove operator access | No | No | Yes |
+| Access admin dashboard | No | No | Yes |
+
+## Role descriptions
+
+### User
+
+The default role for anyone who signs up directly. Users can chat with all three hardware assistants (MELFA, PLC, CNC) and view their own chat history. They cannot access machine telemetry, live video, or any admin features.
+
+### Operator
+
+An elevated role for technicians and engineers who need machine monitoring access. Operators have all chat permissions plus the ability to view telemetry dashboards and live video feeds for all machines. Operators are created by admins through an invitation flow — they cannot self-register as operators.
+
+### Admin
+
+Full access to everything. Admins manage the operator roster, can view all machine data, and are responsible for initial system configuration.
+
+<Note>
+  The very first user to complete signup is automatically assigned the **admin** role. This ensures the system always has at least one administrator and does not require manual seeding. All subsequent self-registered users receive the **user** role.
+</Note>
+
+## Operator invitation flow
+
+Admins invite operators by email from the admin dashboard. The invitee receives an email with a link to the signup page, where they complete their account setup.
+
+<Steps>
+  <Step title="Admin sends an invitation">
+    From the admin dashboard, the admin enters the invitee's email address and clicks **Invite operator**. ECE-BOT creates a placeholder account with the `operator` role and `email_verified = false`, then sends an invitation email containing a link to `/signup`.
+  </Step>
+  <Step title="Invitee opens the signup link">
+    The invitee opens `/signup` in their browser and enters their email address. Because a placeholder account already exists for that email with the `operator` role and unverified status, ECE-BOT recognises this as an operator completion rather than a new user signup.
+  </Step>
+  <Step title="Invitee verifies their email and sets a password">
+    ECE-BOT sends a one-time passcode (OTP) to the invitee's email. The invitee enters the OTP to verify ownership, then sets their display name and password to complete the account.
+  </Step>
+  <Step title="Operator account is activated">
+    After successful verification, `email_verified` is set to `true` and the account is active. The new operator can now log in and access machine monitoring features.
+  </Step>
+</Steps>
+
+<Note>
+  If an admin invites an email address that already has a fully verified account, the invitation is rejected. Re-inviting an existing pending operator sends a fresh invitation email without creating a duplicate account.
+</Note>
+
+## Removing operator access
+
+Admins can revoke operator access from the admin dashboard. Revoking access downgrades the account to the `user` role. The account itself is not deleted — the person can still log in and use the chat features.
+
+<Warning>
+  Downgrading an operator to `user` is immediate. The affected person's JWT tokens remain valid until they expire, but all subsequent requests to operator-only endpoints will be rejected once a new token is issued.
+</Warning>

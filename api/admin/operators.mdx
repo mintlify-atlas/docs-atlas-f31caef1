@@ -1,0 +1,301 @@
+---
+title: "Admin operator management: invite and remove access"
+description: "List, invite, promote, update, and delete operator accounts. All four endpoints require an admin Bearer token and send automated notification emails."
+---
+
+These endpoints let admins manage the operator role within ECE-BOT. Operators are users granted access to machine monitoring dashboards. Admins can invite new users by email, promote existing accounts, toggle access, and permanently delete deactivated operators.
+
+<Note>
+  All four endpoints require an admin-role Bearer token. Operator invitation and promotion emails are sent automatically using `APP_BASE_URL` to construct the signup link.
+</Note>
+
+---
+
+## GET /admin/operators
+
+Lists all accounts currently holding the `operator` role, along with the authenticated admin's own account details.
+
+### Headers
+
+<ParamField header="Authorization" type="string" required>
+  Bearer token for an admin account. Example: `Bearer <token>`.
+</ParamField>
+
+### Response
+
+<ResponseField name="current_admin" type="object" required>
+  Profile of the authenticated admin making the request.
+</ResponseField>
+
+<ResponseField name="operators" type="array" required>
+  Array of operator account objects. Empty array when no operators exist.
+</ResponseField>
+
+<CodeGroup>
+
+```bash curl
+curl --request GET \
+  --url https://your-host/admin/operators \
+  --header "Authorization: Bearer <token>"
+```
+
+</CodeGroup>
+
+```json 200
+{
+  "current_admin": {
+    "id": 1,
+    "name": "Admin User",
+    "email": "admin@example.com",
+    "role": "admin",
+    "is_active": true,
+    "email_verified": true
+  },
+  "operators": [
+    {
+      "id": 2,
+      "name": "Operator One",
+      "email": "operator@example.com",
+      "role": "operator",
+      "is_active": true,
+      "email_verified": true
+    }
+  ]
+}
+```
+
+---
+
+## POST /admin/operators
+
+Invites or promotes a user to the operator role by email address. The server inspects the email and applies the appropriate action automatically.
+
+The behavior varies depending on whether the email is already registered:
+
+| Scenario | Action | Email sent | Status |
+|---|---|---|---|
+| New email address | Creates a pending operator account | Invitation with signup link | `201` |
+| Existing non-operator user | Promotes account to operator role | Promotion notification | `200` |
+| Existing operator (verified) | Confirms existing operator access | Promotion notification | `200` |
+| Existing operator (unverified) | Resends invitation | Invitation with signup link | `200` |
+| Existing admin account | Rejected — admins cannot be downgraded | None | `409` |
+
+### Headers
+
+<ParamField header="Authorization" type="string" required>
+  Bearer token for an admin account.
+</ParamField>
+
+### Body
+
+<ParamField body="email" type="string" required>
+  Email address of the user to invite or promote. Must be a valid email format.
+</ParamField>
+
+### Response
+
+<ResponseField name="message" type="string" required>
+  Description of the action taken (e.g., `"Operator invited successfully. Invitation email has been sent."`).
+</ResponseField>
+
+<ResponseField name="operator" type="object" required>
+  The created or updated operator account.
+</ResponseField>
+
+<Warning>
+  Attempting to invite an email address already registered to an admin account returns `409`. Admin accounts cannot be converted to operator accounts.
+</Warning>
+
+<CodeGroup>
+
+```bash curl — new invite
+curl --request POST \
+  --url https://your-host/admin/operators \
+  --header "Authorization: Bearer <token>" \
+  --header "Content-Type: application/json" \
+  --data '{"email": "operator@example.com"}'
+```
+
+</CodeGroup>
+
+```json 201 — new operator invited
+{
+  "message": "Operator invited successfully. Invitation email has been sent.",
+  "operator": {
+    "id": 5,
+    "name": "Operator",
+    "email": "operator@example.com",
+    "role": "operator",
+    "is_active": true,
+    "email_verified": false
+  }
+}
+```
+
+```json 200 — existing user promoted
+{
+  "message": "Existing user promoted to operator successfully.",
+  "operator": {
+    "id": 3,
+    "name": "Jane Smith",
+    "email": "jane@example.com",
+    "role": "operator",
+    "is_active": true,
+    "email_verified": true
+  }
+}
+```
+
+```json 409
+{
+  "error": "Admin accounts cannot be converted into operators."
+}
+```
+
+---
+
+## PATCH /admin/operators/{user_id}/status
+
+Activates or deactivates an operator account. Setting `is_active` to `false` downgrades the account role to `user` and sends the operator a removal notification email. The account record is retained and can be re-invited later.
+
+### Path parameters
+
+<ParamField path="user_id" type="number" required>
+  Numeric ID of the operator account to update.
+</ParamField>
+
+### Headers
+
+<ParamField header="Authorization" type="string" required>
+  Bearer token for an admin account.
+</ParamField>
+
+### Body
+
+<ParamField body="is_active" type="boolean" required>
+  Pass `false` to remove operator access (role is changed to `user`, removal email sent). Pass `true` to re-activate an operator.
+</ParamField>
+
+### Response
+
+<ResponseField name="message" type="string" required>
+  Description of the change (e.g., `"Operator access removed successfully. The account is now a normal user."`).
+</ResponseField>
+
+<ResponseField name="operator" type="object" required>
+  The updated account reflecting the new role and status.
+</ResponseField>
+
+<Note>
+  When `is_active` is set to `false`, the account's role is immediately changed to `user`. To restore operator access, use `POST /admin/operators` with the same email address.
+</Note>
+
+<CodeGroup>
+
+```bash curl — deactivate
+curl --request PATCH \
+  --url https://your-host/admin/operators/5/status \
+  --header "Authorization: Bearer <token>" \
+  --header "Content-Type: application/json" \
+  --data '{"is_active": false}'
+```
+
+```bash curl — activate
+curl --request PATCH \
+  --url https://your-host/admin/operators/5/status \
+  --header "Authorization: Bearer <token>" \
+  --header "Content-Type: application/json" \
+  --data '{"is_active": true}'
+```
+
+</CodeGroup>
+
+```json 200 — deactivated
+{
+  "message": "Operator access removed successfully. The account is now a normal user.",
+  "operator": {
+    "id": 5,
+    "name": "Operator",
+    "email": "operator@example.com",
+    "role": "user",
+    "is_active": true,
+    "email_verified": false
+  }
+}
+```
+
+```json 200 — activated
+{
+  "message": "Operator status updated successfully.",
+  "operator": {
+    "id": 5,
+    "name": "Operator",
+    "email": "operator@example.com",
+    "role": "operator",
+    "is_active": true,
+    "email_verified": false
+  }
+}
+```
+
+```json 404
+{
+  "error": "Operator not found."
+}
+```
+
+---
+
+## DELETE /admin/operators/{user_id}
+
+Permanently deletes an operator account. The operator must be deactivated first using `PATCH /admin/operators/{user_id}/status` with `is_active: false`. Attempting to delete an active operator returns a `400` error.
+
+### Path parameters
+
+<ParamField path="user_id" type="number" required>
+  Numeric ID of the operator account to delete.
+</ParamField>
+
+### Headers
+
+<ParamField header="Authorization" type="string" required>
+  Bearer token for an admin account.
+</ParamField>
+
+### Response
+
+<ResponseField name="message" type="string" required>
+  Confirmation: `"Operator deleted successfully."`
+</ResponseField>
+
+<Warning>
+  This action is irreversible. The account and all associated records are permanently removed. Deactivate the operator first — the server rejects deletion of active operators with a `400` error.
+</Warning>
+
+<CodeGroup>
+
+```bash curl
+curl --request DELETE \
+  --url https://your-host/admin/operators/5 \
+  --header "Authorization: Bearer <token>"
+```
+
+</CodeGroup>
+
+```json 200
+{
+  "message": "Operator deleted successfully."
+}
+```
+
+```json 400
+{
+  "error": "Deactivate the operator before deleting the account."
+}
+```
+
+```json 404
+{
+  "error": "Operator not found."
+}
+```

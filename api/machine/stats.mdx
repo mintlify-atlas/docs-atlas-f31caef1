@@ -1,0 +1,270 @@
+---
+title: "GET /api/machine-stats — sensor readings and history"
+description: "Retrieve the latest sensor readings, aggregated dashboard summaries, and paginated telemetry history for any machine. Requires operator or admin Bearer token."
+---
+
+These three endpoints give operators and admins access to real-time and historical telemetry data collected from each registered machine. All requests require a valid Bearer token with at least the `operator` role. A machine is considered offline when no telemetry has been received within `MACHINE_OFFLINE_AFTER_SECONDS` (default: 15 seconds).
+
+---
+
+## GET /api/machine-stats/{machine_id}
+
+Returns the most recent telemetry reading for a single machine, along with its current online/offline status.
+
+### Path parameters
+
+<ParamField path="machine_id" type="string" required>
+  The machine identifier. Accepted values include `cnc`, `plc`, and `melfa`. The value is normalized to lowercase before lookup.
+</ParamField>
+
+### Headers
+
+<ParamField header="Authorization" type="string" required>
+  Bearer token for an operator or admin account. Example: `Bearer <token>`.
+</ParamField>
+
+### Response
+
+<ResponseField name="machine_id" type="string" required>
+  Normalized machine identifier.
+</ResponseField>
+
+<ResponseField name="machine_name" type="string" required>
+  Human-readable display name for the machine (e.g., `"CNC"`).
+</ResponseField>
+
+<ResponseField name="has_data" type="boolean" required>
+  `true` when at least one telemetry record exists for this machine.
+</ResponseField>
+
+<ResponseField name="stats" type="object">
+  Latest telemetry record. `null` when `has_data` is `false`.
+  <Expandable title="properties">
+    <ResponseField name="temperature" type="number">
+      Temperature reading in degrees Celsius.
+    </ResponseField>
+    <ResponseField name="humidity" type="number">
+      Relative humidity as a percentage.
+    </ResponseField>
+    <ResponseField name="vibration" type="number">
+      Vibration magnitude.
+    </ResponseField>
+    <ResponseField name="recorded_at" type="string">
+      ISO 8601 timestamp of when the reading was recorded.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="status" type="object" required>
+  Current online/offline status derived from the latest telemetry timestamp.
+  <Expandable title="properties">
+    <ResponseField name="is_online" type="boolean">
+      `true` if telemetry was received within the offline threshold.
+    </ResponseField>
+    <ResponseField name="status_text" type="string">
+      Human-readable status label (e.g., `"Components are on"`).
+    </ResponseField>
+    <ResponseField name="offline_after_seconds" type="number">
+      Seconds of silence after which the machine is marked offline.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash curl
+curl --request GET \
+  --url https://your-host/api/machine-stats/cnc \
+  --header "Authorization: Bearer <token>"
+```
+
+</CodeGroup>
+
+```json 200
+{
+  "machine_id": "cnc",
+  "machine_name": "CNC",
+  "has_data": true,
+  "stats": {
+    "temperature": 29.4,
+    "humidity": 61.0,
+    "vibration": 0.0314,
+    "recorded_at": "2026-05-05T10:30:00Z"
+  },
+  "status": {
+    "is_online": true,
+    "status_text": "Components are on",
+    "offline_after_seconds": 15
+  }
+}
+```
+
+```json 404
+{
+  "error": "Unknown machine selected."
+}
+```
+
+---
+
+## GET /api/machine-stats/{machine_id}/dashboard
+
+Returns time-windowed aggregated summaries and a short trend series suitable for rendering charts on the operator dashboard.
+
+### Path parameters
+
+<ParamField path="machine_id" type="string" required>
+  The machine identifier (e.g., `cnc`, `plc`, `melfa`).
+</ParamField>
+
+### Headers
+
+<ParamField header="Authorization" type="string" required>
+  Bearer token for an operator or admin account.
+</ParamField>
+
+### Response
+
+<ResponseField name="machine_id" type="string" required>
+  Normalized machine identifier.
+</ResponseField>
+
+<ResponseField name="machine_name" type="string" required>
+  Human-readable display name.
+</ResponseField>
+
+<ResponseField name="has_data" type="boolean" required>
+  `true` when telemetry records exist.
+</ResponseField>
+
+<ResponseField name="latest" type="object">
+  Most recent raw telemetry record (same shape as `stats` in the single-machine endpoint).
+</ResponseField>
+
+<ResponseField name="status" type="object" required>
+  Online/offline status (same shape as the single-machine endpoint).
+</ResponseField>
+
+<ResponseField name="summaries" type="object">
+  Time-windowed averages. Each key represents a window (e.g., last 1 minute, last 5 minutes) and contains averaged sensor values for that period.
+</ResponseField>
+
+<ResponseField name="trend" type="array">
+  Short ordered series of telemetry records for chart rendering. Each entry has the same shape as a `stats` record.
+</ResponseField>
+
+<CodeGroup>
+
+```bash curl
+curl --request GET \
+  --url https://your-host/api/machine-stats/cnc/dashboard \
+  --header "Authorization: Bearer <token>"
+```
+
+</CodeGroup>
+
+```json 200
+{
+  "machine_id": "cnc",
+  "machine_name": "CNC",
+  "has_data": true,
+  "latest": {
+    "temperature": 29.4,
+    "humidity": 61.0,
+    "vibration": 0.0314,
+    "recorded_at": "2026-05-05T10:30:00Z"
+  },
+  "status": {
+    "is_online": true,
+    "status_text": "Components are on",
+    "offline_after_seconds": 15
+  },
+  "summaries": {
+    "1min": { "temperature": 29.2, "humidity": 60.8, "vibration": 0.031 },
+    "5min": { "temperature": 28.9, "humidity": 60.5, "vibration": 0.030 }
+  },
+  "trend": [
+    { "temperature": 28.8, "humidity": 60.2, "vibration": 0.029, "recorded_at": "2026-05-05T10:25:00Z" },
+    { "temperature": 29.1, "humidity": 60.6, "vibration": 0.031, "recorded_at": "2026-05-05T10:27:00Z" },
+    { "temperature": 29.4, "humidity": 61.0, "vibration": 0.031, "recorded_at": "2026-05-05T10:30:00Z" }
+  ]
+}
+```
+
+---
+
+## GET /api/machine-stats/{machine_id}/history
+
+Returns a paginated list of recent telemetry records for a machine. Useful for data exports, auditing, and preparing ML datasets.
+
+### Path parameters
+
+<ParamField path="machine_id" type="string" required>
+  The machine identifier (e.g., `cnc`, `plc`, `melfa`).
+</ParamField>
+
+### Query parameters
+
+<ParamField query="limit" type="number" default="100">
+  Number of records to return. Accepted range: `1`–`1000`. Values outside this range are clamped automatically.
+</ParamField>
+
+### Headers
+
+<ParamField header="Authorization" type="string" required>
+  Bearer token for an operator or admin account.
+</ParamField>
+
+### Response
+
+<ResponseField name="machine_id" type="string" required>
+  Normalized machine identifier.
+</ResponseField>
+
+<ResponseField name="machine_name" type="string" required>
+  Human-readable display name.
+</ResponseField>
+
+<ResponseField name="count" type="number" required>
+  Number of records returned in this response.
+</ResponseField>
+
+<ResponseField name="history" type="array" required>
+  Ordered list of telemetry records (most recent first). Each entry has the same shape as a `stats` record.
+</ResponseField>
+
+<Note>
+  Passing a non-numeric `limit` value returns a `400` error with `{"error": "limit must be a number."}`. Out-of-range numeric values are silently clamped to `1`–`1000`.
+</Note>
+
+<CodeGroup>
+
+```bash curl
+curl --request GET \
+  --url "https://your-host/api/machine-stats/cnc/history?limit=50" \
+  --header "Authorization: Bearer <token>"
+```
+
+</CodeGroup>
+
+```json 200
+{
+  "machine_id": "cnc",
+  "machine_name": "CNC",
+  "count": 50,
+  "history": [
+    {
+      "temperature": 29.4,
+      "humidity": 61.0,
+      "vibration": 0.0314,
+      "recorded_at": "2026-05-05T10:30:00Z"
+    }
+  ]
+}
+```
+
+```json 400
+{
+  "error": "limit must be a number."
+}
+```

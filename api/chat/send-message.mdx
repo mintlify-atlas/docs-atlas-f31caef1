@@ -1,0 +1,150 @@
+---
+title: 'POST /chat — send a message to a hardware assistant'
+description: 'Send a message to the active hardware assistant and get an AI reply from the intent model or Gemini fallback, with session continuity and auto-title generation.'
+---
+
+`POST /chat` is the core endpoint of ECE-BOT. It accepts a user message, routes it through the hardware-specific intent classifier, and returns a structured reply. If the intent model's confidence falls below `0.75`, ECE-BOT automatically falls back to Gemini to generate a response. Each message is persisted to a session — either a new one created automatically from the first message, or an existing one you supply via `session_id`.
+
+<Note>
+  This endpoint requires a valid Bearer token. The active hardware assistant is determined by the session's `hardware_id` (for existing sessions) or the bot selected via `POST /select-bot` (for new sessions).
+</Note>
+
+---
+
+## POST /chat
+
+### Request headers
+
+<ParamField header="Authorization" type="string" required>
+  Bearer token obtained at login. Format: `Bearer <token>`.
+</ParamField>
+
+<ParamField header="Content-Type" type="string" required>
+  Must be `application/json`.
+</ParamField>
+
+### Request body
+
+<ParamField body="message" type="string" required>
+  The user's question or message. Must be a non-empty string. Leading and trailing whitespace is stripped before processing.
+</ParamField>
+
+<ParamField body="session_id" type="integer">
+  The ID of an existing session to continue. If omitted or `null`, ECE-BOT creates a new session and auto-generates a title from the first message. If provided, the message is appended to that session and the session's `hardware_id` overrides the currently selected bot.
+</ParamField>
+
+### Response
+
+<ResponseField name="reply" type="string" required>
+  The AI-generated response to the user's message.
+</ResponseField>
+
+<ResponseField name="source" type="string" required>
+  Which AI backend produced the reply:
+  - `"intent_model"` — the hardware-specific intent classifier answered with confidence above `0.75`.
+  - `"LLM"` — Gemini was used as a fallback because intent confidence was at or below `0.75`.
+</ResponseField>
+
+<ResponseField name="confidence" type="number" required>
+  The intent model's confidence score, rounded to four decimal places. Range: `0.0`–`1.0`. When the source is `"LLM"`, this reflects the intent model's score that triggered the fallback (or `0.0` if the model produced no prediction).
+</ResponseField>
+
+<ResponseField name="hardware_id" type="string" required>
+  The hardware assistant that handled the request (e.g., `"melfa"`, `"plc"`, `"cnc"`).
+</ResponseField>
+
+<ResponseField name="session_id" type="integer" required>
+  The ID of the session this message was saved to. Use this value in subsequent requests to continue the conversation.
+</ResponseField>
+
+### Errors
+
+| Status | Condition |
+|--------|-----------|
+| `400`  | `message` field is missing or empty. |
+| `401`  | Missing or invalid Bearer token. |
+| `404`  | The supplied `session_id` does not exist or belongs to another user, or no valid hardware assistant is currently selected. |
+| `503`  | The chat service is temporarily unavailable. Retry after a short delay. |
+
+<Warning>
+  A `503` response means the underlying AI service encountered an unrecoverable error for this request. The message was not saved. Retrying the same request is safe.
+</Warning>
+
+---
+
+## How the reply source is determined
+
+ECE-BOT first runs the user message through the hardware-specific intent classifier:
+
+- If `confidence > 0.75` — the intent model's matched response is returned as-is and `source` is `"intent_model"`.
+- If `confidence ≤ 0.75` or the model produces no prediction — Gemini receives the message along with conversation history and `source` is `"LLM"`.
+
+The `confidence` field always reflects the intent model's score, regardless of which source ultimately answered.
+
+---
+
+## Session auto-creation
+
+When `session_id` is `null` or omitted, ECE-BOT derives a title from the first message by:
+
+1. Removing common stop words and words that match the hardware ID.
+2. Taking up to three meaningful words from the cleaned message.
+3. Prepending the hardware ID in uppercase (e.g., `"CNC Error Code"`).
+
+Titles are capped at 40 characters. If no meaningful words remain, the title defaults to `"New chat"`.
+
+---
+
+## Example
+
+<CodeGroup>
+
+```bash New session
+curl --request POST \
+  --url https://your-ece-bot-host/chat \
+  --header 'Authorization: Bearer <token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "message": "What is error code E100?",
+    "session_id": null
+  }'
+```
+
+```bash Existing session
+curl --request POST \
+  --url https://your-ece-bot-host/chat \
+  --header 'Authorization: Bearer <token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "message": "How do I reset the alarm?",
+    "session_id": 42
+  }'
+```
+
+</CodeGroup>
+
+```json 200 — intent model reply
+{
+  "reply": "Error code E100 indicates a servo alarm on axis 1. Check the servo amplifier status LEDs and inspect the motor encoder cable for damage.",
+  "source": "intent_model",
+  "confidence": 0.9231,
+  "hardware_id": "melfa",
+  "session_id": 42
+}
+```
+
+```json 200 — LLM fallback reply
+{
+  "reply": "Based on the MELFA documentation, you should power-cycle the controller and verify that all axis cables are seated correctly before re-enabling the servo.",
+  "source": "LLM",
+  "confidence": 0.4102,
+  "hardware_id": "melfa",
+  "session_id": 42
+}
+```
+
+```json 503 response
+{
+  "error": "Chat service is busy right now. Please try again in a moment."
+}
+```

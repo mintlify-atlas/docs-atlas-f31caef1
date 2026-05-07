@@ -1,0 +1,119 @@
+{
+  "projectType": "saas",
+  "projectName": "ECE-BOT",
+  "projectDescription": "A Flask-based hybrid chatbot and machine monitoring web app that provides hardware-specific AI assistants for MELFA, PLC, and CNC machines, plus real-time telemetry dashboards and live video for industrial operators.",
+  "theme": "luma",
+  "primaryColor": "#1a6b5c",
+  "lightColor": "#e8f5f2",
+  "darkColor": "#0d3d33",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "deployment"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/chatbot",
+              "features/machine-monitoring",
+              "features/live-video",
+              "features/user-roles"
+            ]
+          },
+          {
+            "group": "Configuration",
+            "pages": [
+              "configuration/environment-variables",
+              "configuration/hardware-bots",
+              "configuration/mqtt-iot"
+            ]
+          },
+          {
+            "group": "IoT Setup",
+            "pages": [
+              "iot/esp8266-sensor",
+              "iot/raspberry-pi-camera"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Authentication",
+            "pages": [
+              "api/auth/signup",
+              "api/auth/login",
+              "api/auth/forgot-password"
+            ]
+          },
+          {
+            "group": "Chat",
+            "pages": [
+              "api/chat/hardware-list",
+              "api/chat/sessions",
+              "api/chat/send-message"
+            ]
+          },
+          {
+            "group": "Machine Monitoring",
+            "pages": [
+              "api/machine/stats",
+              "api/machine/live-video"
+            ]
+          },
+          {
+            "group": "Admin",
+            "pages": [
+              "api/admin/operators"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Hardware-specific AI chatbots for MELFA, PLC, and CNC machines",
+    "TF-IDF + Random Forest intent model with Gemini LLM fallback",
+    "JWT authentication with OTP email verification via Brevo",
+    "Role-based access: admin, operator, and user",
+    "MQTT telemetry ingest for temperature, humidity, and vibration",
+    "Machine stats dashboard with trend charts and summaries",
+    "Raspberry Pi live camera stream via Cloudflare Tunnel",
+    "Persistent chat sessions and message history in PostgreSQL",
+    "Admin operator management with email invitations",
+    "Docker deployment with Gunicorn and background MQTT worker"
+  ],
+  "publicApiSurface": [
+    "POST /auth/request-signup-otp",
+    "POST /auth/verify-signup-otp",
+    "POST /auth/signup",
+    "POST /auth/login",
+    "POST /auth/forgot-password/request-otp",
+    "POST /auth/forgot-password/verify-otp",
+    "POST /auth/forgot-password/reset",
+    "GET /hardware-list",
+    "POST /select-bot",
+    "GET /chat/sessions",
+    "GET /chat/session/<session_id>",
+    "POST /chat",
+    "GET /admin/operators",
+    "POST /admin/operators",
+    "PATCH /admin/operators/<user_id>/status",
+    "DELETE /admin/operators/<user_id>",
+    "GET /api/machine-stats/<machine_id>",
+    "GET /api/machine-stats/<machine_id>/dashboard",
+    "GET /api/machine-stats/<machine_id>/history",
+    "GET /api/machine-live/<machine_id>",
+    "POST /api/machine-live/<machine_id>/url"
+  ]
+}

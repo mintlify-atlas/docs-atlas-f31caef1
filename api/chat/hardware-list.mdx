@@ -1,0 +1,166 @@
+---
+title: 'GET /hardware-list and POST /select-bot API reference'
+description: 'Retrieve all available hardware assistants (MELFA, PLC, CNC) and switch the active bot for the current session before sending chat messages.'
+---
+
+ECE-BOT supports multiple hardware assistants — MELFA, PLC, and CNC — each backed by a dedicated intent model and knowledge base. Use `GET /hardware-list` to populate a bot selector in your UI, and `POST /select-bot` to switch the active assistant before sending chat messages. The active bot is stored server-side in the user's session and determines which model handles subsequent `/chat` requests.
+
+<Note>
+  Both endpoints require a valid Bearer token. Requests without a token receive a `401 Unauthorized` response.
+</Note>
+
+---
+
+## GET /hardware-list
+
+Returns all configured hardware assistants and the ID of the currently active bot.
+
+### Request headers
+
+<ParamField header="Authorization" type="string" required>
+  Bearer token obtained at login. Format: `Bearer <token>`.
+</ParamField>
+
+### Response
+
+<ResponseField name="hardware" type="object[]" required>
+  Ordered list of all available hardware assistants.
+  <Expandable title="hardware item properties">
+    <ResponseField name="id" type="string" required>
+      Machine-readable identifier used in API calls (e.g., `"melfa"`, `"plc"`, `"cnc"`).
+    </ResponseField>
+    <ResponseField name="name" type="string" required>
+      Human-readable display name shown in the UI.
+    </ResponseField>
+    <ResponseField name="description" type="string" required>
+      Short description of the hardware type this assistant covers.
+    </ResponseField>
+    <ResponseField name="file" type="string" required>
+      Name of the knowledge-base JSON file backing this assistant.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="selected_bot" type="string" required>
+  The `id` of the assistant currently active in the session.
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+
+```bash curl
+curl --request GET \
+  --url https://your-ece-bot-host/hardware-list \
+  --header 'Authorization: Bearer <token>'
+```
+
+</CodeGroup>
+
+```json 200 response
+{
+  "hardware": [
+    {
+      "id": "melfa",
+      "name": "MELFA",
+      "description": "Support for Mitsubishi MELFA industrial robots.",
+      "file": "melfa.json"
+    },
+    {
+      "id": "plc",
+      "name": "PLC",
+      "description": "Support for programmable logic controller questions.",
+      "file": "plc.json"
+    },
+    {
+      "id": "cnc",
+      "name": "CNC",
+      "description": "Support for CNC machine troubleshooting and usage.",
+      "file": "cnc.json"
+    }
+  ],
+  "selected_bot": "melfa"
+}
+```
+
+---
+
+## POST /select-bot
+
+Switches the active hardware assistant for the current session. All subsequent `/chat` requests will use the selected bot until changed.
+
+### Request headers
+
+<ParamField header="Authorization" type="string" required>
+  Bearer token obtained at login. Format: `Bearer <token>`.
+</ParamField>
+
+<ParamField header="Content-Type" type="string" required>
+  Must be `application/json`.
+</ParamField>
+
+### Request body
+
+<ParamField body="hardware_id" type="string" required>
+  The `id` of the hardware assistant to activate. Must be one of the IDs returned by `GET /hardware-list` (`"melfa"`, `"plc"`, or `"cnc"`).
+</ParamField>
+
+### Response
+
+<ResponseField name="message" type="string" required>
+  Confirmation string: `"Bot selected successfully."`.
+</ResponseField>
+
+<ResponseField name="selected_bot" type="string" required>
+  The `id` of the newly active assistant, echoing the value sent in the request.
+</ResponseField>
+
+<ResponseField name="selected_name" type="string" required>
+  Human-readable display name of the newly active assistant.
+</ResponseField>
+
+### Errors
+
+| Status | Condition |
+|--------|-----------|
+| `400`  | Request body is missing or `hardware_id` is absent. |
+| `401`  | Missing or invalid Bearer token. |
+| `404`  | The supplied `hardware_id` does not match any configured hardware. |
+
+### Example
+
+<CodeGroup>
+
+```bash curl
+curl --request POST \
+  --url https://your-ece-bot-host/select-bot \
+  --header 'Authorization: Bearer <token>' \
+  --header 'Content-Type: application/json' \
+  --data '{"hardware_id": "cnc"}'
+```
+
+</CodeGroup>
+
+```json 200 response
+{
+  "message": "Bot selected successfully.",
+  "selected_bot": "cnc",
+  "selected_name": "CNC"
+}
+```
+
+```json 404 response
+{
+  "error": "Unknown hardware selected."
+}
+```
+
+---
+
+## QR code machine selection
+
+Scanning a machine QR code navigates to `/machine/<hardware_id>`. ECE-BOT automatically redirects to the login page with the bot pre-selected, so users land directly in the correct hardware context without manually choosing a bot from the dropdown.
+
+<Note>
+  The `/machine/<hardware_id>` route is a browser redirect, not a JSON API endpoint. It is not intended to be called from API clients.
+</Note>

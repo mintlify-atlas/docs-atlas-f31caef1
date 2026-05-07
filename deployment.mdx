@@ -1,0 +1,142 @@
+---
+title: "Deploy ECE-BOT: Docker container or local Python app"
+description: "Run ECE-BOT locally with Python for development or containerize with Docker and Gunicorn for production. Requires a live PostgreSQL database."
+---
+
+ECE-BOT is a Flask application that can be run directly with Python for local development or containerised with Docker for production. Both approaches require a set of environment variables — most critically a PostgreSQL connection string, because the SQLite fallback has been removed. This page covers both deployment paths and the full list of required and optional variables.
+
+<Warning>
+  **PostgreSQL is required.** `DATABASE_URL` must point to a live PostgreSQL instance. SQLite is no longer supported. If you need a managed database, services such as [Neon](https://neon.tech), [Supabase](https://supabase.com), or [Render Postgres](https://render.com/docs/databases) offer free tiers.
+</Warning>
+
+## Environment variables
+
+Set these variables before starting the application, either in a `.env` file (local Python) or as `-e` flags (Docker).
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `JWT_SECRET` | Yes | Secret key used to sign JWT tokens. Use a long random string. |
+| `DATABASE_URL` | Yes | PostgreSQL connection URL, e.g. `postgresql://user:pass@host/db`. |
+| `APP_BASE_URL` | Yes | Public base URL of the app, e.g. `https://your-app.onrender.com`. |
+| `GEMINI_API_KEY` | Yes | API key for the Gemini LLM fallback. |
+| `BREVO_API_KEY` | Yes | API key for Brevo transactional email (OTP delivery). |
+| `MAIL_FROM` | Yes | Sender address for OTP emails, e.g. `no-reply@your-domain.com`. |
+| `MACHINE_LIVE_UPDATE_TOKEN` | Recommended | Bearer token that IoT devices must supply when pushing machine telemetry. |
+| `RUN_MQTT_WORKER` | Optional | Set to `true` to start the MQTT background worker alongside the web server. |
+
+## Run locally with Python
+
+<Steps>
+  <Step title="Clone the repository and install dependencies">
+    ```bash
+    git clone https://github.com/Kr-Yogsa/ECE-BOT.git
+    cd ECE-BOT
+    pip install -r requirements.txt
+    ```
+  </Step>
+
+  <Step title="Create a .env file">
+    Create a `.env` file in the project root and fill in your values:
+
+    ```bash .env
+    JWT_SECRET=your-long-random-secret
+    DATABASE_URL=postgresql://user:password@localhost:5432/ecebot
+    APP_BASE_URL=http://localhost:5000
+    GEMINI_API_KEY=your-gemini-key
+    BREVO_API_KEY=your-brevo-key
+    MAIL_FROM=no-reply@your-domain.com
+    MACHINE_LIVE_UPDATE_TOKEN=your-live-update-token
+    # Optional: start the MQTT worker alongside the web server
+    # RUN_MQTT_WORKER=true
+    ```
+  </Step>
+
+  <Step title="Start the application">
+    ```bash
+    python app.py
+    ```
+
+    The server starts at [http://localhost:5000](http://localhost:5000). Flask's built-in server is suitable for development. For production, use Gunicorn (see below).
+  </Step>
+</Steps>
+
+## Deploy with Docker
+
+The Dockerfile builds a self-contained image that runs Gunicorn on port 8080. Pass environment variables with `-e` flags at runtime — do not bake secrets into the image.
+
+<CodeGroup>
+
+```bash Build the image
+docker build -t ece-bot .
+```
+
+```bash Run the container
+docker run -p 8080:8080 \
+  -e JWT_SECRET=your-secret \
+  -e DATABASE_URL=your-postgres-url \
+  -e APP_BASE_URL=https://your-app.onrender.com \
+  -e GEMINI_API_KEY=your-gemini-key \
+  -e BREVO_API_KEY=your-brevo-key \
+  -e MAIL_FROM=no-reply@your-domain.com \
+  -e MACHINE_LIVE_UPDATE_TOKEN=your-live-update-token \
+  -e RUN_MQTT_WORKER=true \
+  ece-bot
+```
+
+</CodeGroup>
+
+The app is accessible at [http://localhost:8080](http://localhost:8080) once the container starts.
+
+<Tip>
+  On Render, Railway, or Fly.io you can set environment variables in the platform dashboard instead of passing `-e` flags. Point the service's start command to the Docker image and expose port 8080.
+</Tip>
+
+## Gunicorn and the startup script
+
+The repository includes `start_services.sh`, which the Dockerfile uses as its entrypoint. It starts Gunicorn with the appropriate worker configuration and, when `RUN_MQTT_WORKER=true`, launches the MQTT background worker in a separate process.
+
+```bash start_services.sh
+#!/bin/sh
+set -eu
+
+PORT_VALUE="${PORT:-8080}"
+WEB_WORKERS_VALUE="${WEB_WORKERS:-2}"
+WEB_THREADS_VALUE="${WEB_THREADS:-8}"
+RUN_MQTT_WORKER_VALUE="${RUN_MQTT_WORKER:-true}"
+
+if [ "${RUN_MQTT_WORKER_VALUE}" = "true" ]; then
+  echo "Starting MQTT worker..."
+  python mqtt_worker.py &
+fi
+
+echo "Starting web app on port ${PORT_VALUE}..."
+exec gunicorn \
+  -w "${WEB_WORKERS_VALUE}" \
+  --threads "${WEB_THREADS_VALUE}" \
+  --worker-class gthread \
+  --timeout 120 \
+  --graceful-timeout 30 \
+  -b "0.0.0.0:${PORT_VALUE}" \
+  app:app
+```
+
+<Note>
+  The MQTT worker ingests sensor telemetry from connected ESP8266 devices and writes readings to PostgreSQL. You only need it if you have physical IoT hardware sending data. See [ESP8266 sensor setup](/iot/esp8266-sensor) for wiring and firmware instructions.
+</Note>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Environment variables reference" icon="sliders" href="/configuration/environment-variables">
+    Full reference for every configuration option.
+  </Card>
+  <Card title="MQTT and IoT setup" icon="wifi" href="/configuration/mqtt-iot">
+    Configure the MQTT broker and connect your sensors.
+  </Card>
+  <Card title="ESP8266 sensor" icon="microchip" href="/iot/esp8266-sensor">
+    Wire and flash the ESP8266 to publish machine telemetry.
+  </Card>
+  <Card title="Get started" icon="rocket" href="/quickstart">
+    Create an account and send your first message.
+  </Card>
+</CardGroup>
